@@ -1,0 +1,85 @@
+/* Editorial hero — revert: restore previous flat white hero styles */
+.heroBand {
+  width: 100%;
+  background: #000;
+}
+
+.hero {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 64px 24px 56px;
+  text-align: center;
+}
+
+.title {
+  margin: 0 0 32px;
+  font-family: var(--font-serif);
+  font-size: clamp(32px, 5vw, 52px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.titleLead {
+  color: #fff;
+}
+
+.titleAccent {
+  color: var(--color-accent);
+}
+
+.searchWrap {
+  display: flex;
+  justify-content: center;
+  width: min(100%, 920px);
+  margin: 0 auto;
+}
+
+.searchWrap :global([data-testid="search-input"]) {
+  background: #000;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 24px;
+  color: #fff;
+}
+
+.searchWrap :global([data-testid="search-input"])::placeholder {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.searchWrap :global([data-testid="search-input"]:focus) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 0;
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.searchWrap :global([data-testid="search-button"]) {
+  border-radius: 24px;
+  background: var(--color-accent);
+  font-weight: 600;
+  min-width: 72px;
+  padding-inline: 14px;
+}
+
+.searchWrap :global([data-testid="search-button"]:hover) {
+  background: #2450e6;
+}
+
+.searchWrap :global([data-testid="autocomplete-list"]) {
+  border-color: #374151;
+  background: #111827;
+}
+
+.searchWrap :global([data-testid^="autocomplete-item-"]) {
+  color: #f3f4f6;
+}
+
+.searchWrap :global([data-testid^="autocomplete-item-"]:hover),
+.searchWrap :global([data-testid^="autocomplete-item-"]:focus-visible) {
+  background: #1f2937;
+  color: #f9fafb;
+}
+
+.searchWrap :global([id^="autocomplete-option-"][aria-selected="true"] [data-testid^="autocomplete-item-"]) {
+  background: #1f2937;
+  color: #f9fafb;
+}

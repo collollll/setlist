@@ -1,0 +1,15 @@
+.page {
+  padding-bottom: 48px;
+}
+
+.tabContent {
+  min-height: 320px;
+}
+
+.error {
+  max-width: 720px;
+  margin: 64px auto;
+  padding: 0 24px;
+  text-align: center;
+  color: #6b7280;
+}

@@ -1,0 +1,72 @@
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.venueCard,
+.timesCard,
+.infoCard {
+  overflow: hidden;
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+}
+
+.venueCard {
+  background: #fff;
+}
+
+.venueImagePlaceholder {
+  height: 140px;
+  background: linear-gradient(135deg, #dbeafe 0%, #93c5fd 55%, #64748b 100%);
+}
+
+.venueBanner {
+  padding: 14px 18px;
+  background: #1e3a8a;
+}
+
+.venueName {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.venueBody {
+  padding: 18px;
+}
+
+.locationText {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-ink);
+  line-height: 1.5;
+}
+
+.timesCard {
+  padding: 20px;
+  background: linear-gradient(160deg, #2563eb 0%, #1d4ed8 100%);
+  color: #fff;
+}
+
+.times {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.infoCard {
+  padding: 20px;
+  background: #f3f4f6;
+}
+
+.infoText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #4b5563;
+}

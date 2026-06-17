@@ -1,0 +1,10 @@
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 64px 24px;
+}
+
+.progressBar {
+  max-width: 360px;
+  margin: 0 auto;
+}

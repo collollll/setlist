@@ -1,0 +1,16 @@
+.page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 40px 24px 48px;
+}
+
+.searchSection {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 24px;
+}
+
+.resultsWrap {
+  display: flex;
+  justify-content: center;
+}

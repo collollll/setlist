@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KOPIS 내한 공연 조회 - 콜드플레이</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #0b1020;
+        --card: #151c33;
+        --text: #f3f5ff;
+        --muted: #b6bfdc;
+        --accent: #6ca3ff;
+        --danger: #ff6b6b;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: "Pretendard", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+        background: linear-gradient(180deg, #070b16, var(--bg));
+        color: var(--text);
+      }
+      .wrap {
+        max-width: 1000px;
+        margin: 0 auto;
+        padding: 24px 16px 60px;
+      }
+      h1 { margin: 0 0 8px; font-size: 28px; }
+      .sub { margin: 0 0 16px; color: var(--muted); }
+      .panel {
+        background: var(--card);
+        border: 1px solid #2b365e;
+        border-radius: 14px;
+        padding: 14px;
+        margin-bottom: 16px;
+      }
+      label { display: block; font-weight: 700; margin-bottom: 8px; }
+      .row { display: flex; gap: 8px; flex-wrap: wrap; }
+      input {
+        flex: 1;
+        min-width: 260px;
+        border: 1px solid #3d4d86;
+        border-radius: 10px;
+        padding: 10px 12px;
+        background: #0f1730;
+        color: var(--text);
+      }
+      button {
+        border: 0;
+        border-radius: 10px;
+        padding: 10px 14px;
+        background: var(--accent);
+        color: #061132;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      button:disabled { opacity: 0.6; cursor: not-allowed; }
+      .msg { margin: 10px 0 0; color: var(--muted); }
+      .msg.error { color: var(--danger); }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 12px;
+        margin-top: 12px;
+      }
+      .card {
+        background: #0f1730;
+        border: 1px solid #2d3a67;
+        border-radius: 12px;
+        padding: 12px;
+      }
+      .title { margin: 0 0 8px; font-size: 16px; line-height: 1.4; }
+      .meta { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
+      .badge {
+        display: inline-block;
+        margin-top: 8px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        background: #22305c;
+        color: #d8e2ff;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <h1>KOPIS 내한 정보 조회</h1>
+      <p class="sub">키워드: <strong>콜드플레이</strong> (단일 HTML 파일)</p>
+
+      <section class="panel">
+        <div class="row">
+          <button id="loadBtn" type="button">조회</button>
+        </div>
+        <p class="msg">서버의 `.env` 에 있는 `KOPIS_API_KEY` 를 사용해 조회합니다.</p>
+        <p id="status" class="msg"></p>
+      </section>
+
+      <section id="result" class="grid" aria-live="polite"></section>
+    </main>
+
+    <script>
+      const KEYWORD = "콜드플레이";
+      const API_BASE = "/api/kopis";
+      const statusEl = document.getElementById("status");
+      const resultEl = document.getElementById("result");
+      const loadBtn = document.getElementById("loadBtn");
+
+      function render(concerts) {
+        resultEl.innerHTML = "";
+        if (concerts.length === 0) {
+          resultEl.innerHTML = "<p class='msg'>결과가 없습니다.</p>";
+          return;
+        }
+        concerts.forEach((c) => {
+          const card = document.createElement("article");
+          card.className = "card";
+          card.innerHTML = `
+            <h2 class="title">${c.title}</h2>
+            <p class="meta">기간: ${c.start} ~ ${c.end}</p>
+            <p class="meta">장소: ${c.venue}</p>
+            <span class="badge">${c.status}</span>
+          `;
+          resultEl.appendChild(card);
+        });
+      }
+
+      async function load() {
+        statusEl.className = "msg";
+        statusEl.textContent = "조회 중...";
+        loadBtn.disabled = true;
+        resultEl.innerHTML = "";
+
+        try {
+          const res = await fetch(`${API_BASE}?keyword=${encodeURIComponent(KEYWORD)}`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const body = await res.json();
+          if (body.error) throw new Error(body.error);
+          const concerts = Array.isArray(body.concerts) ? body.concerts : [];
+          render(concerts);
+          statusEl.className = "msg";
+          statusEl.textContent = `조회 완료: ${concerts.length}건`;
+        } catch (error) {
+          statusEl.className = "msg error";
+          statusEl.textContent = `조회 실패: ${error instanceof Error ? error.message : "unknown error"}`;
+        } finally {
+          loadBtn.disabled = false;
+        }
+      }
+
+      loadBtn.addEventListener("click", load);
+    </script>
+  </body>
+  </html>

@@ -1,0 +1,163 @@
+.section {
+  margin-top: 32px;
+  padding: 28px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06);
+}
+
+.heading {
+  margin: 0 0 24px;
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--color-accent);
+}
+
+.layout {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 56px;
+}
+
+.chartWrap {
+  position: relative;
+  width: 240px;
+  height: 240px;
+  flex-shrink: 0;
+  margin: 0 auto;
+}
+
+.chart {
+  width: 100%;
+  height: 100%;
+}
+
+.chartSegment {
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.chartCenter {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.chartCenter strong {
+  font-size: 1.75rem;
+  line-height: 1;
+  color: var(--color-ink);
+}
+
+.chartTooltip {
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  transform: translate(-50%, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #111827;
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+}
+
+.chartTooltip strong {
+  font-size: 13px;
+}
+
+.chartTooltip span {
+  opacity: 0.85;
+}
+
+.groups {
+  flex: 0 1 280px;
+  min-width: 0;
+  max-width: 280px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.groups li {
+  margin-bottom: 8px;
+  border-radius: 10px;
+  transition: background 0.15s ease;
+}
+
+.groupHovered {
+  background: #f9fafb;
+}
+
+.groupHeader {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+
+.groupTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.groupTitle strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.colorDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.groupCount {
+  flex-shrink: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #6b7280;
+}
+
+.songList {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px 12px 32px;
+}
+
+.songList li {
+  padding: 4px 0;
+  font-size: 14px;
+  color: #4b5563;
+}
+
+.empty {
+  margin-top: 24px;
+  color: #6b7280;
+}

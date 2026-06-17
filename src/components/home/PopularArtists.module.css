@@ -1,0 +1,57 @@
+.section {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 24px 56px;
+}
+
+.row {
+  display: grid;
+  gap: 24px;
+  width: 100%;
+  justify-items: center;
+  overflow-x: hidden;
+  padding-bottom: 8px;
+}
+
+.skeletonCell {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+@media (max-width: 768px) {
+  .row {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 24px;
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: thin;
+  }
+}
+
+.message {
+  margin: 0;
+  padding: 24px 0;
+  color: #6b7280;
+  font-size: 14px;
+}
+
+.skeletonAvatar {
+  flex: 0 0 80px;
+  width: 80px;
+  height: 80px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s infinite;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
