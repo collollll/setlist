@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { LoadingSpinner } from "@/components/search/LoadingSpinner";
 import { fetchArtistSetlists, fetchKopisConcerts } from "@/lib/artist/client";
+import { parsePositiveInt, useUrlSearchState } from "@/lib/navigation/useUrlSearchState";
 import {
   ARTIST_MESSAGES,
+  CONCERTS_PAGE_SIZE,
   type ConcertSubTabId,
   type KopisConcert,
 } from "@/types/artist";
@@ -19,19 +21,31 @@ export interface ConcertsTabProps {
   nameHint?: string;
 }
 
+function parseSubTab(value: string | null): ConcertSubTabId {
+  return value === "history" ? "history" : "domestic";
+}
+
 export function ConcertsTab({ mbid, artistName, nameHint }: ConcertsTabProps) {
-  const [subTab, setSubTab] = useState<ConcertSubTabId>("domestic");
+  const { getParam, setParam, replaceParams } = useUrlSearchState();
+  const subTab = parseSubTab(getParam("concertsTab"));
+  const page = parsePositiveInt(getParam("page"), 1);
+  const kopisPage = parsePositiveInt(getParam("kopisPage"), 1);
   const [domestic, setDomestic] = useState<KopisConcert[]>([]);
   const [domesticLoading, setDomesticLoading] = useState(true);
   const [domesticError, setDomesticError] = useState<string | null>(null);
   const [history, setHistory] = useState<Setlist[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
-  const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [isPageEditOpen, setIsPageEditOpen] = useState(false);
   const [pageInput, setPageInput] = useState(String(page));
+  const [isKopisPageEditOpen, setIsKopisPageEditOpen] = useState(false);
+  const [kopisPageInput, setKopisPageInput] = useState(String(kopisPage));
   const safeLastPage = Math.max(1, totalPages);
+  const domesticTotalPages = Math.max(1, Math.ceil(domestic.length / CONCERTS_PAGE_SIZE));
+  const safeKopisLastPage = Math.max(1, domesticTotalPages);
+  const domesticOffset = (kopisPage - 1) * CONCERTS_PAGE_SIZE;
+  const pagedDomestic = domestic.slice(domesticOffset, domesticOffset + CONCERTS_PAGE_SIZE);
 
   const loadDomestic = useCallback(async () => {
     setDomesticLoading(true);
@@ -88,9 +102,53 @@ export function ConcertsTab({ mbid, artistName, nameHint }: ConcertsTabProps) {
     setIsPageEditOpen(false);
     setPageInput(String(next));
     if (next !== page) {
-      setPage(next);
+      setParam("page", next === 1 ? null : String(next));
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
+  };
+
+  const handleSubTabChange = (next: ConcertSubTabId) => {
+    replaceParams((params) => {
+      if (next === "domestic") {
+        params.delete("concertsTab");
+      } else {
+        params.set("concertsTab", next);
+      }
+      params.delete("page");
+      params.delete("kopisPage");
+    });
+  };
+
+  const changeKopisPage = (next: number) => {
+    const safe = Math.min(safeKopisLastPage, Math.max(1, next));
+    setParam("kopisPage", safe === 1 ? null : String(safe));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const openKopisPageEdit = () => {
+    setIsKopisPageEditOpen(true);
+    setKopisPageInput(String(kopisPage));
+  };
+
+  const submitKopisPageEdit = () => {
+    const parsed = Number.parseInt(kopisPageInput, 10);
+    if (!Number.isFinite(parsed)) {
+      setIsKopisPageEditOpen(false);
+      setKopisPageInput(String(kopisPage));
+      return;
+    }
+    const next = Math.min(safeKopisLastPage, Math.max(1, parsed));
+    setIsKopisPageEditOpen(false);
+    setKopisPageInput(String(next));
+    if (next !== kopisPage) {
+      changeKopisPage(next);
+    }
+  };
+
+  const changePage = (next: number) => {
+    const safe = Math.min(safeLastPage, Math.max(1, next));
+    setParam("page", safe === 1 ? null : String(safe));
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (
@@ -100,7 +158,7 @@ export function ConcertsTab({ mbid, artistName, nameHint }: ConcertsTabProps) {
           type="button"
           data-testid="concert-subtab-domestic"
           className={`${styles.subTab} ${subTab === "domestic" ? styles.subTabActive : ""}`}
-          onClick={() => setSubTab("domestic")}
+          onClick={() => handleSubTabChange("domestic")}
         >
           내한 공연
         </button>
@@ -108,7 +166,7 @@ export function ConcertsTab({ mbid, artistName, nameHint }: ConcertsTabProps) {
           type="button"
           data-testid="concert-subtab-history"
           className={`${styles.subTab} ${subTab === "history" ? styles.subTabActive : ""}`}
-          onClick={() => setSubTab("history")}
+          onClick={() => handleSubTabChange("history")}
         >
           전체 공연 이력
         </button>
@@ -130,7 +188,69 @@ export function ConcertsTab({ mbid, artistName, nameHint }: ConcertsTabProps) {
             </p>
           )}
           {!domesticLoading && !domesticError && domestic.length > 0 && (
-            <DomesticConcerts concerts={domestic} />
+            <>
+              <DomesticConcerts concerts={pagedDomestic} />
+              {domesticTotalPages > 1 && (
+                <nav
+                  data-testid="domestic-pagination"
+                  className={styles.pagination}
+                  aria-label="내한 공연 페이지네이션"
+                >
+                  <button
+                    type="button"
+                    className={styles.pageButton}
+                    disabled={kopisPage <= 1}
+                    onClick={() => changeKopisPage(kopisPage - 1)}
+                  >
+                    이전
+                  </button>
+                  <div className={styles.pageInputWrap}>
+                    {isKopisPageEditOpen ? (
+                      <input
+                        autoFocus
+                        type="text"
+                        inputMode="numeric"
+                        value={kopisPageInput}
+                        className={styles.pageInput}
+                        onChange={(event) =>
+                          setKopisPageInput(event.target.value.replace(/\D/g, ""))
+                        }
+                        onBlur={submitKopisPageEdit}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") submitKopisPageEdit();
+                          if (event.key === "Escape") {
+                            setIsKopisPageEditOpen(false);
+                            setKopisPageInput(String(kopisPage));
+                          }
+                        }}
+                        aria-label="페이지 번호 입력"
+                      />
+                    ) : (
+                      <button type="button" className={styles.pageInputButton} onClick={openKopisPageEdit}>
+                        {kopisPage}
+                      </button>
+                    )}
+                    <span className={styles.pageInfo}>of</span>
+                    <button
+                      type="button"
+                      className={styles.lastPageButton}
+                      onClick={() => changeKopisPage(safeKopisLastPage)}
+                      disabled={kopisPage >= safeKopisLastPage}
+                    >
+                      {safeKopisLastPage}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.pageButton}
+                    disabled={kopisPage >= domesticTotalPages}
+                    onClick={() => changeKopisPage(kopisPage + 1)}
+                  >
+                    다음
+                  </button>
+                </nav>
+              )}
+            </>
           )}
         </section>
       )}
@@ -161,7 +281,7 @@ export function ConcertsTab({ mbid, artistName, nameHint }: ConcertsTabProps) {
                     type="button"
                     className={styles.pageButton}
                     disabled={page <= 1}
-                    onClick={() => setPage((value) => value - 1)}
+                    onClick={() => changePage(page - 1)}
                   >
                     이전
                   </button>
@@ -193,7 +313,7 @@ export function ConcertsTab({ mbid, artistName, nameHint }: ConcertsTabProps) {
                     <button
                       type="button"
                       className={styles.lastPageButton}
-                      onClick={() => setPage(safeLastPage)}
+                      onClick={() => changePage(safeLastPage)}
                       disabled={page >= safeLastPage}
                     >
                       {safeLastPage}
@@ -203,7 +323,7 @@ export function ConcertsTab({ mbid, artistName, nameHint }: ConcertsTabProps) {
                     type="button"
                     className={styles.pageButton}
                     disabled={page >= totalPages}
-                    onClick={() => setPage((value) => value + 1)}
+                    onClick={() => changePage(page + 1)}
                   >
                     다음
                   </button>

@@ -25,7 +25,7 @@ describe("parseSetlistSets", () => {
     expect(sets[0].isEncore).toBe(false);
     expect(sets[0].setName).toBe("Acoustic Set");
     expect(sets[1].isEncore).toBe(true);
-    expect(sets[1].setName).toBe("앙코르");
+    expect(sets[1].setName).toBe("Encore");
     expect(sets[0].songs[0].order).toBe(1);
     expect(sets[0].songs[1].isTape).toBe(true);
     expect(sets[0].songs[1].order).toBeNull();

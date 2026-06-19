@@ -15,6 +15,12 @@ import { LoadingSpinner } from "@/components/search/LoadingSpinner";
 import { SEARCH_MESSAGES, type Artist, type SearchFilters, type Setlist } from "@/types/search";
 import styles from "./SearchResults.module.css";
 
+function scrollToTop() {
+  if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+}
+
 export interface SearchResultsProps {
   artists: Artist[];
   setlists: Setlist[];
@@ -28,6 +34,9 @@ export interface SearchResultsProps {
   onArtistSelect?: (artist: Artist) => void;
   onSetlistSelect?: (setlist: Setlist) => void;
   onPageChange?: (page: number) => void;
+  filters?: SearchFilters;
+  onFiltersChange?: (filters: SearchFilters) => void;
+  onResetFilters?: () => void;
 }
 
 export function SearchResults({
@@ -43,8 +52,12 @@ export function SearchResults({
   onArtistSelect,
   onSetlistSelect,
   onPageChange,
+  filters: controlledFilters,
+  onFiltersChange,
+  onResetFilters,
 }: SearchResultsProps) {
-  const [filters, setFilters] = useState<SearchFilters>(createEmptyFilters());
+  const [localFilters, setLocalFilters] = useState<SearchFilters>(createEmptyFilters());
+  const filters = controlledFilters ?? localFilters;
   const [isPageEditOpen, setIsPageEditOpen] = useState(false);
   const [pageInput, setPageInput] = useState(String(page));
 
@@ -94,11 +107,19 @@ export function SearchResults({
   }`;
 
   const handleResetFilters = () => {
-    setFilters(createEmptyFilters());
+    if (onResetFilters) {
+      onResetFilters();
+      return;
+    }
+    setLocalFilters(createEmptyFilters());
   };
 
   const handleFiltersChange = (nextFilters: SearchFilters) => {
-    setFilters(nextFilters);
+    if (onFiltersChange) {
+      onFiltersChange(nextFilters);
+      return;
+    }
+    setLocalFilters(nextFilters);
   };
 
   const openPageEdit = () => {
@@ -118,7 +139,7 @@ export function SearchResults({
     setPageInput(String(next));
     if (next !== page) {
       onPageChange?.(next);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      scrollToTop();
     }
   };
 
@@ -171,7 +192,10 @@ export function SearchResults({
             <button
               type="button"
               className={styles.pageButton}
-              onClick={() => onPageChange?.(Math.max(1, page - 1))}
+              onClick={() => {
+                onPageChange?.(Math.max(1, page - 1));
+                scrollToTop();
+              }}
               disabled={page <= 1}
             >
               이전
@@ -204,7 +228,10 @@ export function SearchResults({
               <button
                 type="button"
                 className={styles.lastPageButton}
-                onClick={() => onPageChange?.(safeLastPage)}
+                onClick={() => {
+                  onPageChange?.(safeLastPage);
+                  scrollToTop();
+                }}
                 disabled={page >= safeLastPage}
               >
                 {safeLastPage}
@@ -213,7 +240,10 @@ export function SearchResults({
             <button
               type="button"
               className={styles.pageButton}
-              onClick={() => onPageChange?.(Math.min(totalPages, page + 1))}
+              onClick={() => {
+                onPageChange?.(Math.min(totalPages, page + 1));
+                scrollToTop();
+              }}
               disabled={page >= totalPages}
             >
               다음

@@ -19,6 +19,13 @@ interface NavigationLoadingContextValue {
 
 const NavigationLoadingContext = createContext<NavigationLoadingContextValue | null>(null);
 
+/** 데이터 fetch 없이 즉시 렌더되는 placeholder 라우트 */
+const INSTANT_NAV_PATHS = new Set(["/login", "/artists", "/setlists", "/statistics"]);
+
+export function isInstantNavPath(pathname: string): boolean {
+  return INSTANT_NAV_PATHS.has(pathname);
+}
+
 export function NavigationLoadingProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -61,6 +68,7 @@ export function NavigationLoadingProvider({ children }: { children: ReactNode })
       const nextRoute = `${url.pathname}${url.search}`;
       const currentRoute = `${window.location.pathname}${window.location.search}`;
       if (nextRoute === currentRoute) return;
+      if (isInstantNavPath(url.pathname)) return;
 
       startNavigation();
     };

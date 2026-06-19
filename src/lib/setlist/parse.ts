@@ -59,7 +59,7 @@ export function parseSetlistSets(sets: RawSet[]): {
     let setName: string | undefined;
     if (isEncore) {
       encoreSetCount += 1;
-      setName = apiSetName || (encoreSetCount > 1 ? `앙코르 ${encoreSetCount}` : "앙코르");
+      setName = apiSetName || (encoreSetCount > 1 ? `Encore ${encoreSetCount}` : "Encore");
     } else if (apiSetName) {
       setName = apiSetName;
     }

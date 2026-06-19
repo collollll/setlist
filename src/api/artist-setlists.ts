@@ -6,9 +6,10 @@ import { CONCERTS_PAGE_SIZE, type ArtistSetlistsResponse, type PeriodFilterId } 
 import type { Setlist } from "@/types/search";
 import type { SetlistFmSetlist, SetlistFmSetlistsResponse } from "@/types/setlistfm";
 import { sortSetlistsByDateDesc } from "@/lib/search";
+import { dedupeSetlistsWithDbSongs } from "@/lib/setlist/dedupe";
+import { getSetlistSongSignatures } from "@/lib/supabase/setlist-store";
 
 const setlistSummaryCache = new MemoryCache<Setlist[]>();
-const MAX_PAGES_ALL_PERIOD = 25;
 const setlistDetailCache = new MemoryCache<{
   setlist: Setlist;
   sets: Array<{ encore?: number; song?: Array<{ name: string }> | { name: string } }>;
@@ -56,12 +57,13 @@ export async function fetchAllArtistSetlistSummaries(
 export async function fetchArtistSetlistSummariesForStats(
   mbid: string,
   period: PeriodFilterId,
-): Promise<Setlist[]> {
-  if (!isUuidMbid(mbid)) return [];
+): Promise<{ summaries: Setlist[]; apiTotal: number }> {
+  if (!isUuidMbid(mbid)) return { summaries: [], apiTotal: 0 };
 
   const cacheKey = `${mbid}:stats:${period}`;
   if (setlistSummaryCache.has(cacheKey)) {
-    return setlistSummaryCache.get(cacheKey) ?? [];
+    const cached = setlistSummaryCache.get(cacheKey) ?? [];
+    return { summaries: cached, apiTotal: cached.length };
   }
 
   const cutoff = getPeriodCutoffDate(period);
@@ -69,9 +71,8 @@ export async function fetchArtistSetlistSummariesForStats(
   let apiTotal = 0;
   let itemsPerPage = 20;
   let page = 1;
-  const maxPages = period === "all" ? MAX_PAGES_ALL_PERIOD : Number.POSITIVE_INFINITY;
 
-  while (page <= maxPages) {
+  while (true) {
     const data = await setlistFetch<SetlistFmSetlistsResponse>(
       `/artist/${mbid}/setlists?p=${page}`,
     );
@@ -97,7 +98,8 @@ export async function fetchArtistSetlistSummariesForStats(
   const filtered = cutoff ? filterSetlistsByPeriod(summaries, period) : summaries;
   const sorted = sortSetlistsByDateDesc(filtered);
   setlistSummaryCache.set(cacheKey, sorted);
-  return sorted;
+  const scopedTotal = cutoff ? sorted.length : Math.max(apiTotal, sorted.length);
+  return { summaries: sorted, apiTotal: scopedTotal };
 }
 
 export async function fetchArtistSetlistsPage(
@@ -133,9 +135,10 @@ export async function fetchArtistSetlistsPage(
   const sorted = sortSetlistsByDateDesc(setlists);
   const offsetInApiPage = safeOffset % itemsPerPage;
   const paged = sorted.slice(offsetInApiPage, offsetInApiPage + CONCERTS_PAGE_SIZE);
+  const deduped = await dedupeSetlistsWithDbSongs(paged, getSetlistSongSignatures);
 
   return {
-    setlists: paged,
+    setlists: deduped,
     page: safePage,
     totalPages,
     total,

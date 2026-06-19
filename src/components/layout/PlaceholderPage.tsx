@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { useNavigationLoading } from "@/lib/navigation/NavigationLoadingProvider";
 import { HOME_MESSAGES } from "@/types/home";
 import styles from "./PlaceholderPage.module.css";
@@ -13,7 +13,7 @@ export interface PlaceholderPageProps {
 export function PlaceholderPage({ title }: PlaceholderPageProps) {
   const { completeNavigation } = useNavigationLoading();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     completeNavigation();
   }, [completeNavigation]);
 

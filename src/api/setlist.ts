@@ -1,14 +1,15 @@
-import { SetlistApiError } from "@/api/setlist-errors";
+import { SetlistApiError, isSetlistNotFound } from "@/api/setlist-errors";
 import { MemoryCache } from "@/lib/cache/memory-cache";
 import {
   readSetlistFmDiskCache,
   writeSetlistFmDiskCache,
 } from "@/lib/cache/setlistfm-disk-cache";
 import { resolveSetlistApiSearchName, resolveLatinSearchName } from "@/lib/search/cross-script";
-import { filterSearchResultArtists } from "@/lib/search/artist-filter";
+import { filterSearchResultArtists, getExactMatchArtists } from "@/lib/search/artist-filter";
 import { hasHangul } from "@/lib/search/query-normalize";
 import { sortArtistsByQueryRelevance } from "@/lib/search";
 import { scheduleSearchSetlistIngest } from "@/lib/setlist/background-ingest";
+import { dedupeSetlistsSemantically } from "@/lib/setlist/dedupe";
 import { acquireSetlistRequestSlot, clearSetlistRateLimitForTests } from "@/lib/setlist/rate-limit";
 import {
   persistSetlistFmResponse,
@@ -26,14 +27,19 @@ import type {
 } from "@/types/setlistfm";
 import { AUTOCOMPLETE_MAX_ITEMS, SEARCH_MAX_ARTISTS } from "@/types/search";
 
-export { SetlistApiError, isSetlistApiError, isSetlistRateLimited } from "@/api/setlist-errors";
+export {
+  SetlistApiError,
+  isSetlistApiError,
+  isSetlistNotFound,
+  isSetlistRateLimited,
+} from "@/api/setlist-errors";
 
 const SETLIST_API_BASE = "https://api.setlist.fm/rest/1.0";
 const AUTOCOMPLETE_FETCH_LIMIT = 20;
 const SETLIST_RESPONSE_CACHE_TTL_MS = 30 * 60 * 1000;
 const SETLIST_MAX_RETRIES = 2;
 const SETLIST_MIN_REQUEST_INTERVAL_MS = 650;
-const SETLIST_API_TIMEOUT_MS = 8_000;
+const SETLIST_API_TIMEOUT_MS = 15_000;
 const SETLIST_429_BASE_DELAY_MS = 2_000;
 
 function resolveArtistFilterQuery(query: string): string {
@@ -309,6 +315,43 @@ export async function searchAutocomplete(artistName: string): Promise<Artist[]> 
   return sorted.slice(0, AUTOCOMPLETE_MAX_ITEMS);
 }
 
+function isUuidMbid(mbid: string): boolean {
+  return /^[0-9a-f-]{36}$/i.test(mbid);
+}
+
+async function resolveSetlistTotalForArtists(
+  artists: Artist[],
+  filterQuery: string,
+  fallbackTotal: number,
+  pageSize: number,
+): Promise<{ total: number; totalPages: number }> {
+  const exactMatches = getExactMatchArtists(artists, filterQuery);
+  if (exactMatches.length !== 1 || !isUuidMbid(exactMatches[0].mbid)) {
+    return {
+      total: fallbackTotal,
+      totalPages: Math.max(1, Math.ceil(fallbackTotal / pageSize)),
+    };
+  }
+
+  try {
+    const data = await setlistFetch<SetlistFmSetlistsResponse>(
+      `/artist/${exactMatches[0].mbid}/setlists?p=1`,
+      { allowDummyFallback: false },
+    );
+    const artistTotal = data.total ?? fallbackTotal;
+    const artistPageSize = data.itemsPerPage ?? pageSize;
+    return {
+      total: artistTotal,
+      totalPages: Math.max(1, Math.ceil(artistTotal / artistPageSize)),
+    };
+  } catch {
+    return {
+      total: fallbackTotal,
+      totalPages: Math.max(1, Math.ceil(fallbackTotal / pageSize)),
+    };
+  }
+}
+
 export async function searchByArtistNamePage(
   artistName: string,
   page: number,
@@ -351,11 +394,11 @@ export async function searchByArtistNamePage(
         total: apiTotal,
         totalPages: Math.max(1, Math.ceil(apiTotal / apiPageSize)),
       };
-    } catch {
-      if (dbData) {
-        return { total: dbData.total, totalPages: dbData.totalPages };
+    } catch (error) {
+      if (isSetlistNotFound(error)) {
+        return { total: 0, totalPages: 1 };
       }
-      return { total: 0, totalPages: 1 };
+      throw error;
     }
   };
 
@@ -367,7 +410,13 @@ export async function searchByArtistNamePage(
     const filtered = filterSearchResultArtists(dbData.artists, filterQuery);
     const sorted = sortArtistsByQueryRelevance(filtered, filterQuery);
     const artistsWithImages = await attachArtistImagesFromDb(sorted.slice(0, SEARCH_MAX_ARTISTS));
-    scheduleSearchSetlistIngest(apiSearchName, apiTotal.totalPages, safePage);
+    const resolvedTotal = await resolveSetlistTotalForArtists(
+      sorted,
+      filterQuery,
+      apiTotal.total,
+      20,
+    );
+    scheduleSearchSetlistIngest(apiSearchName, resolvedTotal.totalPages, safePage);
     void (async () => {
       try {
         await setlistFetch<SetlistFmSetlistsResponse>(
@@ -382,15 +431,25 @@ export async function searchByArtistNamePage(
       artists: artistsWithImages,
       setlists: dbData.setlists,
       filterBaseSetlists: filterBaseSetlists.length > 0 ? filterBaseSetlists : dbData.setlists,
-      total: apiTotal.total,
-      totalPages: apiTotal.totalPages,
+      total: resolvedTotal.total,
+      totalPages: resolvedTotal.totalPages,
       page: dbData.page,
     };
   }
 
   const [artistsResp, setlistsResp] = await Promise.all([
-    setlistFetch<SetlistFmArtistsResponse>(buildArtistSearchPath(apiSearchName, 1), { allowDummyFallback: false }),
-    setlistFetch<SetlistFmSetlistsResponse>(buildSetlistSearchPath(apiSearchName, safePage), { allowDummyFallback: false }),
+    setlistFetch<SetlistFmArtistsResponse>(buildArtistSearchPath(apiSearchName, 1), {
+      allowDummyFallback: false,
+    }).catch((error) => {
+      if (isSetlistNotFound(error)) return { artist: [], total: 0, itemsPerPage: 20 } as SetlistFmArtistsResponse;
+      throw error;
+    }),
+    setlistFetch<SetlistFmSetlistsResponse>(buildSetlistSearchPath(apiSearchName, safePage), {
+      allowDummyFallback: false,
+    }).catch((error) => {
+      if (isSetlistNotFound(error)) return { setlist: [], total: 0, itemsPerPage: 20 } as SetlistFmSetlistsResponse;
+      throw error;
+    }),
   ]);
   const artists = (artistsResp.artist ?? []).map(mapArtist);
   const setlists = (setlistsResp.setlist ?? []).map(mapSetlist);
@@ -414,13 +473,21 @@ export async function searchByArtistNamePage(
 
   const artistsWithImages = await attachArtistImagesFromDb(sorted.slice(0, SEARCH_MAX_ARTISTS));
 
+  const mergedSetlistValues = [...mergedSetlists.values()];
+  const dedupedSetlists = dedupeSetlistsSemantically(mergedSetlistValues);
+  const dedupedFilterBase =
+    filterBaseSetlists.length > 0
+      ? dedupeSetlistsSemantically(filterBaseSetlists)
+      : dedupedSetlists;
+
+  const resolvedTotal = await resolveSetlistTotalForArtists(sorted, filterQuery, total, pageSize);
+
   return {
     artists: artistsWithImages,
-    setlists: [...mergedSetlists.values()],
-    filterBaseSetlists:
-      filterBaseSetlists.length > 0 ? filterBaseSetlists : [...mergedSetlists.values()],
-    total,
-    totalPages,
+    setlists: dedupedSetlists,
+    filterBaseSetlists: dedupedFilterBase,
+    total: resolvedTotal.total,
+    totalPages: resolvedTotal.totalPages,
     page: currentPage,
   };
 }

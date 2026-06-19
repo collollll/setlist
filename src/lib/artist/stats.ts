@@ -10,25 +10,31 @@ export interface SetlistSongDetail {
 }
 
 export function aggregateSongStats(details: SetlistSongDetail[]): SongStat[] {
-  const counts = new Map<string, number>();
-  let totalPlays = 0;
+  /** 곡명 → 해당 곡이 나온 공연(setlist) ID 집합 — 공연당 1회만 카운트 */
+  const concertsBySong = new Map<string, Set<string>>();
 
   for (const detail of details) {
+    const seenInConcert = new Set<string>();
     for (const song of detail.songs) {
       const normalized = song.trim();
-      if (!normalized) continue;
-      counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
-      totalPlays += 1;
+      if (!normalized || seenInConcert.has(normalized)) continue;
+      seenInConcert.add(normalized);
+      if (!concertsBySong.has(normalized)) {
+        concertsBySong.set(normalized, new Set());
+      }
+      concertsBySong.get(normalized)!.add(detail.id);
     }
   }
 
+  const entries = [...concertsBySong.entries()];
+  const totalPlays = entries.reduce((sum, [, setIds]) => sum + setIds.size, 0);
   if (totalPlays === 0) return [];
 
-  return [...counts.entries()]
-    .map(([name, playCount]) => ({
+  return entries
+    .map(([name, setIds]) => ({
       name,
-      playCount,
-      playPercent: Math.round((playCount / totalPlays) * 100),
+      playCount: setIds.size,
+      playPercent: Math.round((setIds.size / totalPlays) * 100),
     }))
     .sort((a, b) => b.playCount - a.playCount);
 }

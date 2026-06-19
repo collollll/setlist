@@ -1,6 +1,11 @@
 .env
+.env.local
+.env*.local
 node_modules/
 .next/
 .cache/
 playwright-report/
 test-results/
+tsconfig.tsbuildinfo
+*.log
+.DS_Store

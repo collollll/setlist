@@ -13,21 +13,27 @@ export function ArtistInsights({ insights, artist }: ArtistInsightsProps) {
         <h2 className={styles.title}>Setlist Insights</h2>
         <div className={styles.card}>
           <span className={styles.label}>평균 곡 수</span>
-          <strong data-testid="insight-avg-songs">{insights.averageSongs}곡</strong>
+          <strong data-testid="insight-avg-songs">
+            {insights.averageSongs}곡
+          </strong>
         </div>
         <div className={styles.card}>
           <span className={styles.label}>평균 앵콜 수</span>
-          <strong data-testid="insight-avg-encores">{insights.averageEncores}회</strong>
+          <strong data-testid="insight-avg-encores">
+            {insights.averageEncores}회
+          </strong>
         </div>
         {insights.mostRecentSetlist && (
           <div className={styles.card}>
             <span className={styles.label}>가장 최근 셋리스트</span>
-            <strong data-testid="insight-recent">{insights.mostRecentSetlist}</strong>
+            <strong data-testid="insight-recent">
+              {insights.mostRecentSetlist}
+            </strong>
           </div>
         )}
       </section>
 
-      <section className={styles.block}>
+      {/* <section className={styles.block}>
         <h2 className={styles.title}>Artist Insights</h2>
         {artist.activePeriod && (
           <p>
@@ -41,7 +47,7 @@ export function ArtistInsights({ insights, artist }: ArtistInsightsProps) {
             <span>{artist.genres.join(", ")}</span>
           </p>
         )}
-      </section>
+      </section> */}
     </aside>
   );
 }

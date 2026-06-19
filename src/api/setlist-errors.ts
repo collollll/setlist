@@ -15,3 +15,7 @@ export function isSetlistApiError(error: unknown): error is SetlistApiError {
 export function isSetlistRateLimited(error: unknown): boolean {
   return isSetlistApiError(error) && error.status === 429;
 }
+
+export function isSetlistNotFound(error: unknown): boolean {
+  return isSetlistApiError(error) && error.status === 404;
+}

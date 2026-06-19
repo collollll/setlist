@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback } from "react";
-import { useNavigationLoading } from "@/lib/navigation/NavigationLoadingProvider";
+import { isInstantNavPath, useNavigationLoading } from "@/lib/navigation/NavigationLoadingProvider";
 
 export function useAppRouter() {
   const router = useRouter();
@@ -10,7 +10,14 @@ export function useAppRouter() {
 
   const push = useCallback(
     (href: string) => {
-      startNavigation();
+      try {
+        const url = new URL(href, window.location.origin);
+        if (!isInstantNavPath(url.pathname)) {
+          startNavigation();
+        }
+      } catch {
+        startNavigation();
+      }
       router.push(href);
     },
     [router, startNavigation],

@@ -4,6 +4,7 @@ import type { ConcertStatus, KopisConcert } from "@/types/artist";
 
 const KOPIS_API_BASE = "https://www.kopis.or.kr/openApi/restful/pblprfr";
 const KOPIS_SEARCH_START_DATE = "20000101";
+const KOPIS_POPULAR_MUSIC_GENRE = "대중음악";
 
 function getKopisApiKey(): string | undefined {
   return process.env.KOPIS_API_KEY;
@@ -69,17 +70,26 @@ function parseKopisDate(value: string): string {
   return value.replace(/\./g, "-");
 }
 
+export function isPopularMusicGenre(genre: string): boolean {
+  const normalized = genre.trim();
+  return normalized === KOPIS_POPULAR_MUSIC_GENRE || normalized.includes("대중");
+}
+
 export function parseKopisXml(xml: string): KopisConcert[] {
   const ids = extractTagValues(xml, "mt20id");
   const titles = extractTagValues(xml, "prfnm");
   const venues = extractTagValues(xml, "fcltynm");
   const starts = extractTagValues(xml, "prfpdfrom");
   const ends = extractTagValues(xml, "prfpdto");
+  const genres = extractTagValues(xml, "genrenm");
 
   const count = Math.min(ids.length, titles.length);
   const concerts: KopisConcert[] = [];
 
   for (let i = 0; i < count; i += 1) {
+    const genre = genres[i] ?? "";
+    if (genres.length > 0 && !isPopularMusicGenre(genre)) continue;
+
     const startDate = parseKopisDate(starts[i] ?? "");
     const endDate = parseKopisDate(ends[i] ?? startDate);
     concerts.push({
@@ -108,15 +118,15 @@ function filterConcertsByArtistName(concerts: KopisConcert[], artistName: string
   const needle = stripArtistDisambiguation(artistName).toLowerCase();
   if (!needle) return concerts;
 
-  const filtered = concerts.filter((concert) => concert.title.toLowerCase().includes(needle));
-  // KOPIS 제목 표기가 검색어와 완전히 일치하지 않는 경우가 있어, 0건이면 원본을 유지한다.
-  return filtered.length > 0 ? filtered : concerts;
+  return concerts.filter((concert) => concert.title.toLowerCase().includes(needle));
 }
 
 export async function fetchKopisConcerts(artistName: string): Promise<KopisConcert[]> {
   try {
     const cached = await getKopisConcertsFromDb(artistName);
-    if (cached !== null) return cached;
+    if (cached !== null) {
+      return sortKopisConcerts(filterConcertsByArtistName(cached, artistName));
+    }
   } catch (error) {
     console.error("[kopis-db] cache read failed:", error);
   }
@@ -143,7 +153,7 @@ async function fetchKopisConcertsFromApi(artistName: string): Promise<KopisConce
     eddate: getKopisSearchEndDate(),
     shprfnm: searchName,
     cpage: "1",
-    rows: "50",
+    rows: "100",
   });
 
   const res = await fetch(`${KOPIS_API_BASE}?${params.toString()}`);

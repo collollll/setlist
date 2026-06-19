@@ -23,13 +23,17 @@ const setlists: Setlist[] = [
 
 describe("아티스트 통계 유틸", () => {
   it("곡 연주 횟수와 비율을 계산한다", () => {
+    const venue = {
+      name: "Venue",
+      city: { name: "City", country: { name: "Country", code: "CC" } },
+    };
     const details = [
       mapSetlistDetailToSongDetail(
-        { id: "1", eventDate: "2024-01-01", venue: { name: "A" } },
+        { id: "1", eventDate: "2024-01-01", artist: { name: "A", mbid: "a" }, venue },
         [{ song: [{ name: "Yellow" }, { name: "Clocks" }] }],
       ),
       mapSetlistDetailToSongDetail(
-        { id: "2", eventDate: "2024-02-01", venue: { name: "B" } },
+        { id: "2", eventDate: "2024-02-01", artist: { name: "A", mbid: "a" }, venue },
         [{ song: [{ name: "Yellow" }] }],
       ),
     ];

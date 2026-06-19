@@ -157,6 +157,18 @@
   color: #4b5563;
 }
 
+.emptyState {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 180px;
+  margin: 0;
+  border: 1px dashed #e5e7eb;
+  border-radius: 12px;
+  color: #6b7280;
+  font-size: 0.95rem;
+}
+
 .empty {
   margin-top: 24px;
   color: #6b7280;
