@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { LoadingSpinner } from "@/components/search/LoadingSpinner";
 import { fetchArtistStats } from "@/lib/artist/client";
+import { useUrlSearchState } from "@/lib/navigation/useUrlSearchState";
 import {
   ARTIST_MESSAGES,
   PERIOD_FILTER_OPTIONS,
@@ -14,14 +15,25 @@ import { ArtistInsights } from "./ArtistInsights";
 import { SongStatList } from "./SongStatList";
 import styles from "./SetlistStatsTab.module.css";
 
+const STATS_POLL_MS = 3_000;
+const VALID_PERIODS = new Set<PeriodFilterId>(["all", "1y", "6m", "3m"]);
+
 export interface SetlistStatsTabProps {
   mbid: string;
   artist: ArtistDetail;
 }
 
+function parsePeriod(value: string | null): PeriodFilterId {
+  if (value && VALID_PERIODS.has(value as PeriodFilterId)) {
+    return value as PeriodFilterId;
+  }
+  return "3m";
+}
+
 export function SetlistStatsTab({ mbid, artist }: SetlistStatsTabProps) {
-  const [period, setPeriod] = useState<PeriodFilterId>("3m");
-  const [tour, setTour] = useState<string | null>(null);
+  const { getParam, setParam } = useUrlSearchState();
+  const period = parsePeriod(getParam("period"));
+  const tour = getParam("tour");
   const [stats, setStats] = useState<ArtistStatsResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -41,8 +53,8 @@ export function SetlistStatsTab({ mbid, artist }: SetlistStatsTabProps) {
     } catch {
       if (!silent) {
         setStats(null);
+        setError(ARTIST_MESSAGES.loadError);
       }
-      setError(ARTIST_MESSAGES.loadError);
     } finally {
       if (silent) {
         setIsRefreshing(false);
@@ -69,14 +81,22 @@ export function SetlistStatsTab({ mbid, artist }: SetlistStatsTabProps) {
 
     const timer = setTimeout(() => {
       void loadStats({ silent: true });
-    }, 8000);
+    }, STATS_POLL_MS);
 
     return () => clearTimeout(timer);
   }, [error, isLoading, isRefreshing, loadStats, stats]);
 
+  const handlePeriodChange = (next: PeriodFilterId) => {
+    setParam("period", next === "3m" ? null : next);
+  };
+
+  const handleTourChange = (next: string | null) => {
+    setParam("tour", next);
+  };
+
   const handleReset = () => {
-    setPeriod("3m");
-    setTour(null);
+    setParam("period", null);
+    setParam("tour", null);
   };
 
   const tours = stats?.tours ?? [];
@@ -104,7 +124,7 @@ export function SetlistStatsTab({ mbid, artist }: SetlistStatsTabProps) {
                 className={`${styles.filterButton} ${
                   period === option.id ? styles.filterButtonActive : ""
                 }`}
-                onClick={() => setPeriod(option.id)}
+                onClick={() => handlePeriodChange(option.id)}
                 disabled={isLoading}
               >
                 {option.label}
@@ -123,7 +143,7 @@ export function SetlistStatsTab({ mbid, artist }: SetlistStatsTabProps) {
           <select
             data-testid="tour-filter"
             value={tour ?? ""}
-            onChange={(e) => setTour(e.target.value || null)}
+            onChange={(e) => handleTourChange(e.target.value || null)}
             disabled={isLoading}
           >
             <option value="">전체</option>
@@ -175,7 +195,7 @@ export function SetlistStatsTab({ mbid, artist }: SetlistStatsTabProps) {
             <h2 className={styles.heading}>가장 많이 연주된 곡</h2>
             {stats.analyzedSetlistCount > 0 && (
               <p className={styles.scope} data-testid="stats-scope" aria-live="polite">
-                {stats.analyzedSetlistCount}개 공연 기준
+                {stats.analyzedSetlistCount}개 공연 분석 완료
                 {stats.totalSetlistCount > stats.analyzedSetlistCount
                   ? ` (전체 ${stats.totalSetlistCount}개 중)`
                   : ""}

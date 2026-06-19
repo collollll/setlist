@@ -45,6 +45,10 @@ function isSimilarArtistName(name: string, query: string): boolean {
   );
 }
 
+export function getExactMatchArtists(artists: Artist[], query: string): Artist[] {
+  return artists.filter((artist) => isExactMatch(artist.name, query));
+}
+
 export function filterSearchResultArtists(artists: Artist[], query: string): Artist[] {
   if (NON_LATIN_QUERY_PATTERN.test(query)) {
     return artists.filter((artist) => !isCollaborationArtistName(artist.name));

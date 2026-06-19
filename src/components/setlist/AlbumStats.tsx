@@ -110,9 +110,12 @@ export function AlbumStats({ albumStats }: AlbumStatsProps) {
 
   if (chartStats.length === 0) {
     return (
-      <p data-testid="album-stats-empty" className={styles.empty} role="status">
-        표시할 통계가 없습니다
-      </p>
+      <section data-testid="album-stats" className={styles.section} aria-label="통계">
+        <h2 className={styles.heading}>Songs on Albums</h2>
+        <p data-testid="album-stats-empty" className={styles.emptyState} role="status">
+          표시할 통계가 없습니다
+        </p>
+      </section>
     );
   }
 

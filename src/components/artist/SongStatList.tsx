@@ -19,7 +19,7 @@ export function SongStatList({ songs }: SongStatListProps) {
                 {song.name}
               </span>
               <span data-testid={`song-meta-${index}`} className={styles.meta}>
-                {song.playPercent}% · {song.playCount}회
+                {song.playPercent}% · {song.playCount}개 공연
               </span>
             </div>
             <div className={styles.barTrack} aria-hidden="true">

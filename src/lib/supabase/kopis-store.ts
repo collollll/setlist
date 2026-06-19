@@ -11,7 +11,7 @@ interface KopisCachePayload {
 }
 
 function cacheKey(artistName: string): string {
-  return `kopis:${normalizeSearchKey(artistName)}`;
+  return `kopis:v2:${normalizeSearchKey(artistName)}`;
 }
 
 async function withTimeout<T>(promise: PromiseLike<T>, timeoutMs: number): Promise<T> {

@@ -1,6 +1,9 @@
 import { getSupabaseAdmin } from "@/lib/supabase/server";
-import { expandSearchKeywords } from "@/lib/search/query-normalize";
+import { expandSearchKeywords, hasHangul } from "@/lib/search/query-normalize";
 import { resolveLatinSearchName } from "@/lib/search/cross-script";
+import { filterSearchResultArtists } from "@/lib/search/artist-filter";
+import { getPeriodCutoffDate } from "@/lib/artist/filters";
+import { dedupeSetlistsWithDbSongs } from "@/lib/setlist/dedupe";
 import { getMbidsForSearchQuery } from "@/lib/supabase/search-alias";
 import type {
   SetlistFmArtist,
@@ -163,6 +166,66 @@ export async function upsertArtistImageInDb(
     "artist image upsert",
   );
   assertSupabaseOk(result, "artist image upsert");
+}
+
+export async function upsertSetlistsFromMapped(setlists: Setlist[]): Promise<void> {
+  const rows = setlists
+    .filter((item) => isUuidMbid(item.artist.mbid))
+    .map((item) => ({
+      id: item.id,
+      artist_mbid: normalizeMbid(item.artist.mbid),
+      event_date: item.eventDate,
+      venue_name: item.venue.name,
+      city_name: item.venue.city.name,
+      country_code: item.venue.city.country.code,
+      country_name: item.venue.city.country.name,
+      tour_name: item.tour?.name ?? null,
+      updated_at: toUnixMs(),
+    }));
+
+  if (rows.length === 0) return;
+
+  const deduped = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) {
+    deduped.set(row.id, row);
+  }
+
+  const supabase = getSupabaseAdmin();
+  const result = await withTimeout(
+    supabase.from("setlists").upsert([...deduped.values()], { onConflict: "id" }),
+    "setlists mapped upsert",
+  );
+  assertSupabaseOk(result, "setlists mapped upsert");
+}
+
+export async function getSetlistSongSignatures(
+  setlistIds: string[],
+): Promise<Map<string, { count: number; names: string[] }>> {
+  if (setlistIds.length === 0) return new Map();
+
+  const supabase = getSupabaseAdmin();
+  const result = await withTimeout(
+    supabase
+      .from("setlist_songs")
+      .select("setlist_id,song_name,set_index,song_order")
+      .in("setlist_id", setlistIds)
+      .order("set_index", { ascending: true })
+      .order("song_order", { ascending: true }),
+    "setlist song signatures",
+  );
+  assertSupabaseOk(result, "setlist song signatures");
+
+  const map = new Map<string, { count: number; names: string[] }>();
+  for (const row of result.data ?? []) {
+    const current = map.get(row.setlist_id) ?? { count: 0, names: [] };
+    const name = row.song_name?.trim();
+    if (name) {
+      current.names.push(name);
+      current.count += 1;
+    }
+    map.set(row.setlist_id, current);
+  }
+  return map;
 }
 
 export async function upsertSetlistsFromSetlist(data: SetlistFmSetlist[]): Promise<void> {
@@ -380,7 +443,10 @@ export async function searchSetlistPageFromDb(
   const safePageSize = Math.max(1, Math.min(pageSize, 100));
   const empty = { artists: [], setlists: [], total: 0, totalPages: 1, page: 1 };
 
-  const { artists, mbids } = await resolveArtistsAndMbidsForQuery(query, 50);
+  const { artists: resolvedArtists, mbids: resolvedMbids } = await resolveArtistsAndMbidsForQuery(query, 50);
+  const filterQuery = hasHangul(query) ? resolveLatinSearchName(query) : query;
+  const artists = filterSearchResultArtists(resolvedArtists, filterQuery);
+  const mbids = artists.length > 0 ? artists.map((artist) => artist.mbid) : resolvedMbids;
 
   if (mbids.length === 0) return empty;
 
@@ -433,7 +499,9 @@ export async function searchSetlistPageFromDb(
       }),
     );
 
-    return { artists, setlists, total, totalPages: computedTotalPages, page: resolvedPage };
+    const dedupedSetlists = await dedupeSetlistsWithDbSongs(setlists, getSetlistSongSignatures);
+
+    return { artists, setlists: dedupedSetlists, total, totalPages: computedTotalPages, page: resolvedPage };
   } catch {
     return empty;
   }
@@ -502,7 +570,10 @@ export async function searchSetlistFilterBaseFromDb(
   limit = 5000,
 ): Promise<Setlist[]> {
   const supabase = getSupabaseAdmin();
-  const { artists, mbids } = await resolveArtistsAndMbidsForQuery(query, 300);
+  const { artists: resolvedArtists, mbids: resolvedMbids } = await resolveArtistsAndMbidsForQuery(query, 300);
+  const filterQuery = hasHangul(query) ? resolveLatinSearchName(query) : query;
+  const artists = filterSearchResultArtists(resolvedArtists, filterQuery);
+  const mbids = artists.length > 0 ? artists.map((artist) => artist.mbid) : resolvedMbids;
   if (mbids.length === 0) return [];
 
   try {
@@ -519,7 +590,7 @@ export async function searchSetlistFilterBaseFromDb(
     assertSupabaseOk(result, "setlists search filter base");
     const rows = result.data ?? [];
     const names = new Map(artists.map((artist) => [artist.mbid, artist.name]));
-    return rows.map((row) =>
+    const mapped = rows.map((row) =>
       mapSetlistFromSetlist({
         id: row.id,
         eventDate: row.event_date,
@@ -534,19 +605,16 @@ export async function searchSetlistFilterBaseFromDb(
         tour: row.tour_name ? { name: row.tour_name } : undefined,
       }),
     );
+    return dedupeSetlistsWithDbSongs(mapped, getSetlistSongSignatures);
   } catch {
     return [];
   }
 }
 
 function periodCutoff(period: PeriodFilterId): string | null {
-  const now = new Date();
-  const base = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  if (period === "all") return null;
-  if (period === "1y") base.setUTCFullYear(base.getUTCFullYear() - 1);
-  if (period === "6m") base.setUTCMonth(base.getUTCMonth() - 6);
-  if (period === "3m") base.setUTCMonth(base.getUTCMonth() - 3);
-  return base.toISOString().slice(0, 10);
+  const cutoff = getPeriodCutoffDate(period);
+  if (!cutoff) return null;
+  return cutoff.toISOString().slice(0, 10);
 }
 
 function computeInsightsFromRows(
@@ -655,19 +723,22 @@ export async function getArtistStatsFromDb(
     event_date: eventDateMap.get(row.setlist_id) ?? "1900-01-01",
   }));
 
-  const songCountMap = new Map<string, number>();
+  const songConcertMap = new Map<string, Set<string>>();
   for (const row of enriched) {
     const name = row.song_name?.trim();
     if (!name) continue;
-    songCountMap.set(name, (songCountMap.get(name) ?? 0) + 1);
+    if (!songConcertMap.has(name)) {
+      songConcertMap.set(name, new Set());
+    }
+    songConcertMap.get(name)!.add(row.setlist_id);
   }
 
-  const totalSongs = [...songCountMap.values()].reduce((sum, count) => sum + count, 0);
-  const songs: SongStat[] = [...songCountMap.entries()]
-    .map(([name, playCount]) => ({
+  const totalPlays = [...songConcertMap.values()].reduce((sum, setIds) => sum + setIds.size, 0);
+  const songs: SongStat[] = [...songConcertMap.entries()]
+    .map(([name, setIds]) => ({
       name,
-      playCount,
-      playPercent: totalSongs > 0 ? Number(((playCount / totalSongs) * 100).toFixed(1)) : 0,
+      playCount: setIds.size,
+      playPercent: totalPlays > 0 ? Number(((setIds.size / totalPlays) * 100).toFixed(1)) : 0,
     }))
     .sort((a, b) => b.playCount - a.playCount || a.name.localeCompare(b.name));
 
@@ -685,11 +756,24 @@ export async function getSetlistIdsMissingSongs(setlistIds: string[]): Promise<s
   if (setlistIds.length === 0) return [];
   const uniqueIds = [...new Set(setlistIds)];
   const supabase = getSupabaseAdmin();
-  const result = await withTimeout(
-    supabase.from("setlist_songs").select("setlist_id").in("setlist_id", uniqueIds),
-    "missing songs query",
-  );
-  assertSupabaseOk(result, "missing songs query");
-  const existing = new Set((result.data ?? []).map((row) => row.setlist_id));
+  const existing = new Set<string>();
+  const CHUNK = 80;
+
+  for (let i = 0; i < uniqueIds.length; i += CHUNK) {
+    const chunk = uniqueIds.slice(i, i + CHUNK);
+    try {
+      const result = await withTimeout(
+        supabase.from("setlist_songs").select("setlist_id").in("setlist_id", chunk),
+        "missing songs query",
+      );
+      assertSupabaseOk(result, "missing songs query");
+      for (const row of result.data ?? []) {
+        existing.add(row.setlist_id);
+      }
+    } catch {
+      // 청크 실패 시 해당 ID는 missing으로 간주
+    }
+  }
+
   return uniqueIds.filter((id) => !existing.has(id));
 }

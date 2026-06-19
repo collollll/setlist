@@ -8,15 +8,19 @@ import {
   getUniqueTours,
 } from "@/lib/artist/filters";
 import { fetchArtistSetlistSummariesForStats, fetchSetlistSongDetail } from "@/api/artist-setlists";
-import { getArtistStatsFromDb, getSetlistIdsMissingSongs } from "@/lib/supabase/setlist-store";
+import {
+  getArtistStatsFromDb,
+  getSetlistIdsMissingSongs,
+  upsertSetlistsFromMapped,
+} from "@/lib/supabase/setlist-store";
 import type { ArtistStatsResponse, PeriodFilterId } from "@/types/artist";
 
 const DETAIL_CONCURRENCY = 4;
 const MAX_DETAIL_FETCH_PER_PERIOD: Record<PeriodFilterId, number> = {
-  "3m": 10,
-  "6m": 14,
-  "1y": 18,
-  all: 24,
+  "3m": 12,
+  "6m": 18,
+  "1y": 24,
+  all: 40,
 };
 
 async function fetchDetailsWithConcurrency(setlistIds: string[]) {
@@ -48,21 +52,37 @@ export async function fetchArtistStats(
   tour: string | null,
 ): Promise<ArtistStatsResponse> {
   const totalStart = performance.now();
+  const normalizedTour = tour === "" ? null : tour;
+
+  const summaryStart = performance.now();
+  const { summaries, apiTotal } = await fetchArtistSetlistSummariesForStats(mbid, period);
+  const summaryApiMs = performance.now() - summaryStart;
+  const tours = getUniqueTours(summaries);
+  const filtered = filterSetlistsByTour(summaries, normalizedTour);
+  const totalSetlistCount = normalizedTour ? filtered.length : Math.max(apiTotal, filtered.length);
+
+  try {
+    await upsertSetlistsFromMapped(filtered);
+  } catch {
+    // 요약 upsert 실패해도 상세 수집은 계속
+  }
 
   const dbStart = performance.now();
-  const fromDb = await getArtistStatsFromDb(mbid, period, tour === "" ? null : tour);
+  const fromDb = await getArtistStatsFromDb(mbid, period, normalizedTour);
   const dbMs = performance.now() - dbStart;
+
   const hasCompleteDbCoverage =
-    fromDb.totalSetlistCount > 0 && fromDb.analyzedSetlistCount >= fromDb.totalSetlistCount;
+    totalSetlistCount > 0 && fromDb.analyzedSetlistCount >= totalSetlistCount;
+
   if (hasCompleteDbCoverage) {
     return {
       songs: fromDb.songs,
-      tours: fromDb.tours,
+      tours: fromDb.tours.length > 0 ? fromDb.tours : tours,
       insights: fromDb.insights,
       analyzedSetlistCount: fromDb.analyzedSetlistCount,
-      totalSetlistCount: fromDb.totalSetlistCount,
+      totalSetlistCount,
       timings: {
-        summaryApiMs: Math.round(dbMs),
+        summaryApiMs: Math.round(summaryApiMs + dbMs),
         detailApiMs: 0,
         computeMs: 0,
         totalServerMs: Math.round(performance.now() - totalStart),
@@ -70,26 +90,20 @@ export async function fetchArtistStats(
     };
   }
 
-  const summaryStart = performance.now();
-  const summaries = await fetchArtistSetlistSummariesForStats(mbid, period);
-  const summaryApiMs = performance.now() - summaryStart;
-  const tours = getUniqueTours(summaries);
-  const filtered = filterSetlistsByTour(summaries, tour === "" ? null : tour);
-
   const detailStart = performance.now();
   const missingSetlistIds = await getSetlistIdsMissingSongs(filtered.map((setlist) => setlist.id));
   const limitedMissingSetlistIds = missingSetlistIds.slice(0, MAX_DETAIL_FETCH_PER_PERIOD[period]);
   const details = await fetchDetailsWithConcurrency(limitedMissingSetlistIds);
   const detailApiMs = performance.now() - detailStart;
 
-  const refreshed = await getArtistStatsFromDb(mbid, period, tour === "" ? null : tour);
-  if (refreshed.songs.length > 0) {
+  const refreshed = await getArtistStatsFromDb(mbid, period, normalizedTour);
+  if (refreshed.analyzedSetlistCount > 0 || refreshed.songs.length > 0) {
     return {
       songs: refreshed.songs,
       tours: refreshed.tours.length > 0 ? refreshed.tours : tours,
       insights: refreshed.insights,
       analyzedSetlistCount: refreshed.analyzedSetlistCount,
-      totalSetlistCount: refreshed.totalSetlistCount,
+      totalSetlistCount,
       timings: {
         summaryApiMs: Math.round(summaryApiMs),
         detailApiMs: Math.round(detailApiMs),
@@ -110,7 +124,7 @@ export async function fetchArtistStats(
     tours,
     insights,
     analyzedSetlistCount: songDetails.length,
-    totalSetlistCount: summaries.length,
+    totalSetlistCount,
     timings: {
       summaryApiMs: Math.round(summaryApiMs),
       detailApiMs: Math.round(detailApiMs),

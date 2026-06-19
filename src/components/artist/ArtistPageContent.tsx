@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useCompleteNavigationWhenReady } from "@/lib/navigation/useCompleteNavigationWhenReady";
+import { useUrlSearchState } from "@/lib/navigation/useUrlSearchState";
 import { fetchArtistDetail } from "@/lib/artist/client";
 import {
   ARTIST_MESSAGES,
@@ -20,9 +21,14 @@ export interface ArtistPageContentProps {
   nameHint?: string;
 }
 
+function parseTab(value: string | null): ArtistTabId {
+  return value === "concerts" ? "concerts" : "stats";
+}
+
 export function ArtistPageContent({ mbid, nameHint }: ArtistPageContentProps) {
+  const { getParam, setParam } = useUrlSearchState();
+  const activeTab = parseTab(getParam("tab"));
   const [artist, setArtist] = useState<ArtistDetail | null>(null);
-  const [activeTab, setActiveTab] = useState<ArtistTabId>("stats");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,6 +57,10 @@ export function ArtistPageContent({ mbid, nameHint }: ArtistPageContentProps) {
 
   useCompleteNavigationWhenReady(!isLoading);
 
+  const handleTabChange = (tab: ArtistTabId) => {
+    setParam("tab", tab === "stats" ? null : tab);
+  };
+
   if (isLoading) {
     return <ArtistSkeleton />;
   }
@@ -68,7 +78,7 @@ export function ArtistPageContent({ mbid, nameHint }: ArtistPageContentProps) {
   return (
     <main data-testid="artist-page" className={styles.page}>
       <ArtistHeader artist={artist} />
-      <ArtistTabs activeTab={activeTab} onChange={setActiveTab} />
+      <ArtistTabs activeTab={activeTab} onChange={handleTabChange} />
       <div className={styles.tabContent}>
         {activeTab === "stats" && (
           <SetlistStatsTab mbid={artist.mbid} artist={artist} />

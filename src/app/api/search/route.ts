@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isSetlistRateLimited } from "@/api/setlist-errors";
+import { isSetlistNotFound, isSetlistRateLimited } from "@/api/setlist-errors";
 import { searchByArtistNamePage } from "@/api/setlist";
 import { isValidSearchQuery } from "@/lib/search";
 import { SEARCH_MESSAGES } from "@/types/search";
@@ -36,6 +36,16 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error("Search API error:", error);
+    if (isSetlistNotFound(error)) {
+      return NextResponse.json({
+        artists: [],
+        setlists: [],
+        filterBaseSetlists: [],
+        total: 0,
+        totalPages: 1,
+        page: 1,
+      });
+    }
     if (isSetlistRateLimited(error)) {
       return NextResponse.json({ error: SEARCH_MESSAGES.rateLimited }, { status: 503 });
     }
